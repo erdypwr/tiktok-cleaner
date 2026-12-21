@@ -1,0 +1,39 @@
+# Gradle & Build outputs
+.gradle/
+build/
+app/build/
+*/build/
+.cxx/
+captures/
+
+# Local SDK & environment config
+local.properties
+
+# Keystores & signing secrets (NEVER commit!)
+*.keystore
+*.jks
+keystore.properties
+
+# Compiled binaries
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# IDE & Editor files
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+*~
+
+# QA & temporary artifacts
+qa-bug-hunt/
+*.log
+*.hprof
+
+# OS generated files
+.DS_Store
+Thumbs.db
+desktop.ini

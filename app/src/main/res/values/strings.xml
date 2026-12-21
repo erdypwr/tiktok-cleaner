@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tiktok Cleaner</string>
+    <string name="accessibility_service_label">Tiktok Cleaner</string>
+    <string name="accessibility_service_desc">Membantu mengelola dan membersihkan daftar Mengikuti di TikTok secara otomatis sesuai pengaturan Anda</string>
+</resources>

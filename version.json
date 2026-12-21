@@ -1,0 +1,7 @@
+{
+  "versionCode": 2,
+  "versionName": "1.1.0",
+  "changelog": "- Deteksi langsung tombol Mengikuti\n- Tampilan baru Material 3 + tombol keluar & kembali ke app\n- Perbaikan akurasi scroll & deteksi halaman aktif",
+  "apkUrl": "https://github.com/erdypwr/tiktok-cleaner/releases/latest/download/Tiktok-Cleaner.apk",
+  "mandatory": false
+}
