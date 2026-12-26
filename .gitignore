@@ -24,6 +24,7 @@ keystore.properties
 .idea/
 *.iml
 .vscode/
+.serena/
 *.swp
 *.swo
 *~

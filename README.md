@@ -4,7 +4,7 @@
 
 **Alat bantu Android untuk mengelola dan membersihkan daftar Mengikuti di aplikasi TikTok resmi secara otomatis**
 
-![Version](https://img.shields.io/badge/versi-1.1.0-25F4EE?style=flat-square)
+![Version](https://img.shields.io/badge/versi-1.2.5-25F4EE?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-7.0%2B-FE2C55?style=flat-square)
 ![License](https://img.shields.io/badge/lisensi-MIT-green?style=flat-square)
 
@@ -15,6 +15,14 @@
 ---
 
 Mendukung **TikTok Indonesia** (`com.ss.android.ugc.trill`) maupun **TikTok Global** (`com.zhiliaoapp.musically`). Aplikasi berjalan 100% lokal lewat Accessibility Service, dan izin internet hanya dipakai opsional untuk mengecek pembaruan versi
+
+## Demo Aplikasi
+
+<div align="center">
+  <img src="docs/demo-landscape.gif" alt="Demo Tiktok Cleaner v1.2.5" width="100%" />
+  <br />
+  <sub><a href="docs/demo-landscape.mp4">Tonton versi MP4 HD (1280×720)</a></sub>
+</div>
 
 ## Cara Kerja
 
@@ -29,9 +37,12 @@ Mendukung **TikTok Indonesia** (`com.ss.android.ugc.trill`) maupun **TikTok Glob
 - **Deteksi Langsung Tombol Mengikuti:** Mengetuk tombol `Mengikuti`, `Following`, atau `Teman` di sisi kanan daftar dan menangani pop-up konfirmasi secara otomatis
 - **Target dan Kecepatan Fleksibel:** Target bebas (`0` untuk semua), tombol stepper `-` dan `+`, estimasi waktu selesai, serta 3 preset kecepatan (**Santai**, **Normal**, **Cepat**)
 - **Whitelist dan Filter:** Mengecualikan akun berdasarkan nama tampilan atau `@username` (termasuk teks emoji, Arab, dan Jepang) serta opsi melewati akun **Teman**
+- **Mode Scan & Checklist Manual:** Pindai daftar Mengikuti terlebih dahulu lalu pilih manual akun yang akan di-unfollow, serta opsi **Ingat Akun Dilewati**
+- **Batas Sesi & Cooldown Aman:** Otomatis beristirahat **5 menit** setiap mencapai **125 akun** (dapat disesuaikan) agar lebih aman dari limit TikTok
+- **Statistik Sesi & Total:** Memantau jumlah unfollow, dilewati, dan gagal secara *real-time* di layar utama maupun panel mengambang
 - **Mode Simulasi:** Uji deteksi di layar TikTok tanpa melakukan unfollow asli
 - **Panel Mengambang:** Kontrol `Mulai`, `Jeda`, `Stop`, mode mini kapsul, tombol kembali ke aplikasi, serta penyimpanan posisi geser terakhir
-- **Cek Pembaruan In-App:** Memeriksa versi baru melalui `version.json` dengan progress bar unduhan langsung di aplikasi
+- **Cek Pembaruan In-App:** Memeriksa versi baru melalui `version.json` dan mengarahkan unduhan APK ke browser resmi GitHub Releases
 
 ## Cara Pakai di HP
 1. Pasang APK rilis terbaru pada perangkat Android 7.0 atau lebih baru

@@ -2,6 +2,21 @@
 
 Riwayat pembaruan resmi **Tiktok Cleaner** beserta daftar fitur baru dan perbaikan di tiap versi
 
+## [1.2.5] - 2026-12-26
+### Ditambahkan
+- **Mode Scan & Checklist Manual:** Pindai daftar Mengikuti terlebih dahulu, lalu pilih akun mana saja yang ingin di-unfollow sebelum eksekusi
+- **Ingat Akun yang Dilewati:** Opsi menyimpan riwayat akun yang dilewati agar tidak dipindai ulang di sesi berikutnya
+- **Statistik Sesi & Total:** Pelacakan jumlah unfollow, dilewati, dan gagal secara langsung di aplikasi maupun panel mengambang
+- **Demo Aplikasi Landscape:** Penambahan preview demo `1280×720` (GIF & MP4 dengan voiceover) pada `README.md`
+
+### Diubah
+- Mengubah default batas sesi cooldown menjadi **125 akun** dengan durasi istirahat **5 menit**
+
+### Diperbaiki
+- Mengarahkan unduhan pembaruan ke browser (`GitHub Releases`) dan menghapus izin `REQUEST_INSTALL_PACKAGES` untuk mengurangi blokir Play Protect
+- Menambahkan *fallback* signing ke debug keystore di `build.gradle.kts` saat secrets keystore rilis belum diatur agar APK selalu ter-sign dan bisa diinstal
+- Memperbaiki path lampiran debug APK (`Tiktok-Cleaner-debug.apk`) pada workflow GitHub Release
+
 ## [1.1.0] - 2026-12-22
 ### Ditambahkan
 - Deteksi langsung tombol **Mengikuti** / **Following** / **Teman** di layar daftar Mengikuti TikTok (menggantikan alur lama tombol More `...`)

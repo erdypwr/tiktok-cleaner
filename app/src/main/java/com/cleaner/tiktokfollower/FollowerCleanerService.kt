@@ -146,35 +146,81 @@ class FollowerCleanerService : AccessibilityService() {
         }
 
         val settings = CleanerConfig.load(this)
-        val unlimited = settings.targetCount == 0
+        val isChecklistExec = CleanerConfig.isPendingChecklistExec(this)
+        val isScanMode = !isChecklistExec && settings.scanChecklistMode
+
+        val scannedAll = if (isChecklistExec) {
+            CleanerConfig.loadScannedAccounts(this).toMutableList()
+        } else {
+            mutableListOf()
+        }
+        val selectedAccounts = if (isChecklistExec) scannedAll.filter { it.selected } else emptyList()
+        if (isChecklistExec && selectedAccounts.isEmpty()) {
+            CleanerConfig.setPendingChecklistExec(this, false)
+            val msg = "Tidak ada akun yang dicentang untuk dieksekusi"
+            overlay?.updateRunning(false)
+            overlay?.updateLog(msg)
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val selectedKeys = selectedAccounts.map { it.key }.toMutableSet()
+        val selectedMatchKeys = selectedAccounts.mapNotNull { it.matchKey }.toMutableSet()
+        val targetTotal = if (isChecklistExec) selectedAccounts.size else settings.targetCount
+        val unlimited = !isChecklistExec && settings.targetCount == 0
+
         val whitelist = settings.whitelistSet()
         val usernameFilters = settings.usernameFilterList()
         val activeTargetKeywords = (followingButtonKeywords + settings.customMoreKeywords()).toSet()
         val activeConfirmKeywords = (unfollowConfirmKeywords + settings.customRemoveKeywords()).distinct()
 
+        if (isScanMode) {
+            CleanerConfig.clearScannedAccounts(this)
+        } else {
+            CleanerConfig.resetSessionStats(this)
+        }
+
+        val rememberedSkipped = if (!isChecklistExec && settings.rememberSkipped) {
+            CleanerConfig.loadRememberedSkippedKeys(this).toMutableSet()
+        } else {
+            mutableSetOf()
+        }
+
         isPaused = false
         overlay?.updateRunning(true)
         overlay?.updatePaused(false)
-        overlay?.updateCounter(0, settings.targetCount)
-        overlay?.updateLog("Mulai (${if (settings.dryRun) "Simulasi" else "Unfollow"})...")
+        overlay?.updateCounter(0, targetTotal)
+        overlay?.updateStats(CleanerConfig.loadStats(this))
+        val startMsg = when {
+            isChecklistExec -> "Mulai eksekusi ${selectedAccounts.size} akun terpilih..."
+            isScanMode -> "Mulai scan daftar Mengikuti..."
+            else -> "Mulai unfollow..."
+        }
+        overlay?.updateLog(startMsg)
 
         cleanerJob = scope.launch {
             var removed = 0
             var sessionRemoved = 0
             val processedKeys = mutableSetOf<String>()
+            if (rememberedSkipped.isNotEmpty()) {
+                processedKeys.addAll(rememberedSkipped)
+            }
+            val scannedList = mutableListOf<ScannedAccount>()
             var emptyScrollCount = 0
             var wrongScreenCount = 0
 
             try {
-                if (settings.orderMode == CleanerSettings.ORDER_BOTTOM) {
-                    overlay?.updateLog("Mode Dari Bawah: scroll ke bawah dulu...")
-                    preloadScroll(maxSwipes = 25, activeTargetKeywords = activeTargetKeywords)
-                } else if (settings.orderMode == CleanerSettings.ORDER_RANDOM) {
-                    overlay?.updateLog("Mode Acak: scroll beberapa kali dulu...")
-                    preloadScroll(maxSwipes = 4, activeTargetKeywords = activeTargetKeywords)
+                if (!isScanMode && !isChecklistExec) {
+                    if (settings.orderMode == CleanerSettings.ORDER_BOTTOM) {
+                        overlay?.updateLog("Mode Dari Bawah: scroll ke bawah dulu...")
+                        preloadScroll(maxSwipes = 25, activeTargetKeywords = activeTargetKeywords)
+                    } else if (settings.orderMode == CleanerSettings.ORDER_RANDOM) {
+                        overlay?.updateLog("Mode Acak: scroll beberapa kali dulu...")
+                        preloadScroll(maxSwipes = 4, activeTargetKeywords = activeTargetKeywords)
+                    }
                 }
 
-                while (isActive && (unlimited || removed < settings.targetCount)) {
+                while (isActive && (unlimited || removed < targetTotal)) {
                     waitIfPaused()
                     if (!isActive) break
 
@@ -214,15 +260,15 @@ class FollowerCleanerService : AccessibilityService() {
                     }
 
                     if (candidates.isEmpty()) {
-                        val scrolled = if (settings.orderMode == CleanerSettings.ORDER_BOTTOM) {
-                            performSwipe(scrollDown = false)
-                        } else {
-                            performSwipe(scrollDown = true)
-                        }
-                        delayWithPause(1300)
+                        val scrollDown = isScanMode || isChecklistExec || settings.orderMode != CleanerSettings.ORDER_BOTTOM
+                        performSwipe(scrollDown = scrollDown)
+                        delayWithPause(if (isScanMode) 950L else 1300L)
                         emptyScrollCount += 1
                         if (emptyScrollCount >= 4) {
-                            overlay?.updateLog("Tidak ada tombol Mengikuti lain terdeteksi")
+                            overlay?.updateLog(
+                                if (isScanMode) "Scan selesai: ${scannedList.size} akun ditemukan"
+                                else "Tidak ada tombol Mengikuti lain terdeteksi"
+                            )
                             break
                         }
                         continue
@@ -230,9 +276,10 @@ class FollowerCleanerService : AccessibilityService() {
 
                     emptyScrollCount = 0
 
-                    val chosen = when (settings.orderMode) {
-                        CleanerSettings.ORDER_BOTTOM -> candidates.last()
-                        CleanerSettings.ORDER_RANDOM -> candidates[Random.nextInt(candidates.size)]
+                    val chosen = when {
+                        isScanMode || isChecklistExec -> candidates.first()
+                        settings.orderMode == CleanerSettings.ORDER_BOTTOM -> candidates.last()
+                        settings.orderMode == CleanerSettings.ORDER_RANDOM -> candidates[Random.nextInt(candidates.size)]
                         else -> candidates.first()
                     }
 
@@ -240,25 +287,69 @@ class FollowerCleanerService : AccessibilityService() {
 
                     val label = chosen.displayLabel
 
-                    if (chosen.matchKey != null && chosen.matchKey in whitelist) {
-                        overlay?.updateLog("Lewati $label (whitelist)")
-                        recordHistory("LEWATI $label (whitelist)")
-                        delayWithPause(400)
-                        continue
+                    if (isChecklistExec) {
+                        val isTarget = chosen.key in selectedKeys ||
+                            (chosen.matchKey != null && chosen.matchKey in selectedMatchKeys)
+                        if (!isTarget) {
+                            delayWithPause(60)
+                            continue
+                        }
+                    } else {
+                        if (chosen.matchKey != null && chosen.matchKey in whitelist) {
+                            overlay?.updateLog("Lewati $label (whitelist)")
+                            if (!isScanMode) {
+                                recordHistory("LEWATI $label (whitelist)")
+                                overlay?.updateStats(CleanerConfig.incrementStat(this@FollowerCleanerService, skipped = 1))
+                            }
+                            if (settings.rememberSkipped) {
+                                rememberedSkipped.add(chosen.key)
+                            }
+                            delayWithPause(if (isScanMode) 60 else 400)
+                            continue
+                        }
+
+                        if (settings.nonMutualOnly && chosen.isMutual) {
+                            overlay?.updateLog("Lewati $label (teman/mutual)")
+                            if (!isScanMode) {
+                                recordHistory("LEWATI $label (mutual)")
+                                overlay?.updateStats(CleanerConfig.incrementStat(this@FollowerCleanerService, skipped = 1))
+                            }
+                            if (settings.rememberSkipped) {
+                                rememberedSkipped.add(chosen.key)
+                            }
+                            delayWithPause(if (isScanMode) 60 else 350)
+                            continue
+                        }
+
+                        if (usernameFilters.isNotEmpty() &&
+                            (chosen.matchKey == null || usernameFilters.none { chosen.matchKey.contains(it) })
+                        ) {
+                            overlay?.updateLog("Lewati $label (tidak cocok filter)")
+                            if (settings.rememberSkipped) {
+                                rememberedSkipped.add(chosen.key)
+                            }
+                            delayWithPause(if (isScanMode) 60 else 300)
+                            continue
+                        }
                     }
 
-                    if (settings.nonMutualOnly && chosen.isMutual) {
-                        overlay?.updateLog("Lewati $label (teman/mutual)")
-                        recordHistory("LEWATI $label (mutual)")
-                        delayWithPause(350)
-                        continue
-                    }
-
-                    if (usernameFilters.isNotEmpty() &&
-                        (chosen.matchKey == null || usernameFilters.none { chosen.matchKey.contains(it) })
-                    ) {
-                        overlay?.updateLog("Lewati $label (tidak cocok filter)")
-                        delayWithPause(300)
+                    if (isScanMode) {
+                        scannedList.add(
+                            ScannedAccount(
+                                key = chosen.key,
+                                displayLabel = label,
+                                matchKey = chosen.matchKey,
+                                isMutual = chosen.isMutual,
+                                selected = true,
+                            )
+                        )
+                        removed += 1
+                        overlay?.updateCounter(removed, targetTotal)
+                        overlay?.updateLog("Scan: $label")
+                        if (scannedList.size % 5 == 0) {
+                            CleanerConfig.saveScannedAccounts(this@FollowerCleanerService, scannedList)
+                        }
+                        delayWithPause(70)
                         continue
                     }
 
@@ -272,38 +363,44 @@ class FollowerCleanerService : AccessibilityService() {
                         if (!approved) {
                             overlay?.updateLog("Dilewati manual: $label")
                             recordHistory("LEWATI $label (manual)")
+                            overlay?.updateStats(CleanerConfig.incrementStat(this@FollowerCleanerService, skipped = 1))
+                            if (!isChecklistExec && settings.rememberSkipped) {
+                                rememberedSkipped.add(chosen.key)
+                            }
                             delayWithPause(300)
                             continue
                         }
                     }
 
-                    if (settings.dryRun) {
+                    val ok = performUnfollowOnNode(
+                        targetNode = chosen.targetNode,
+                        expectedKey = chosen.key,
+                        expectedTopY = chosen.topY,
+                        activeTargetKeywords = activeTargetKeywords,
+                        activeConfirmKeywords = activeConfirmKeywords,
+                    )
+                    if (ok) {
                         removed += 1
                         sessionRemoved += 1
-                        overlay?.updateCounter(removed, settings.targetCount)
-                        overlay?.updateLog("[SIMULASI] Terdeteksi $label")
-                        recordHistory("SIMULASI $label")
-                    } else {
-                        val ok = performUnfollowOnNode(
-                            targetNode = chosen.targetNode,
-                            expectedKey = chosen.key,
-                            expectedTopY = chosen.topY,
-                            activeTargetKeywords = activeTargetKeywords,
-                            activeConfirmKeywords = activeConfirmKeywords,
-                        )
-                        if (ok) {
-                            removed += 1
-                            sessionRemoved += 1
-                            overlay?.updateCounter(removed, settings.targetCount)
-                            overlay?.updateLog("Berhasil unfollow $label")
-                            recordHistory("UNFOLLOW $label")
-                        } else {
-                            overlay?.updateLog("Gagal/lewati $label")
-                            recordHistory("GAGAL $label")
+                        if (isChecklistExec) {
+                            selectedKeys.remove(chosen.key)
+                            if (chosen.matchKey != null) selectedMatchKeys.remove(chosen.matchKey)
+                            scannedAll.removeAll {
+                                it.key == chosen.key || (chosen.matchKey != null && it.matchKey == chosen.matchKey)
+                            }
+                            CleanerConfig.saveScannedAccounts(this@FollowerCleanerService, scannedAll)
                         }
+                        overlay?.updateCounter(removed, targetTotal)
+                        overlay?.updateStats(CleanerConfig.incrementStat(this@FollowerCleanerService, unfollow = 1))
+                        overlay?.updateLog("Berhasil unfollow $label")
+                        recordHistory("UNFOLLOW $label")
+                    } else {
+                        overlay?.updateStats(CleanerConfig.incrementStat(this@FollowerCleanerService, failed = 1))
+                        overlay?.updateLog("Gagal/lewati $label")
+                        recordHistory("GAGAL $label")
                     }
 
-                    if (!isActive || (!unlimited && removed >= settings.targetCount)) break
+                    if (!isActive || (!unlimited && removed >= targetTotal)) break
 
                     if (settings.sessionLimit > 0 && sessionRemoved >= settings.sessionLimit) {
                         if (settings.cooldownMinutes <= 0) {
@@ -323,13 +420,31 @@ class FollowerCleanerService : AccessibilityService() {
                     delayWithPause(waitMs)
                 }
 
-                if (!unlimited && removed >= settings.targetCount) {
-                    overlay?.updateLog("Selesai! Target $removed akun tercapai")
+                if (!unlimited && removed >= targetTotal) {
+                    overlay?.updateLog(
+                        if (isScanMode) "Scan selesai! $removed akun siap dipilih di aplikasi"
+                        else "Selesai! Target $removed akun tercapai"
+                    )
                 }
             } catch (_: CancellationException) {
             } catch (e: Exception) {
                 overlay?.updateLog("Error: ${e.message ?: "tidak diketahui"}")
             } finally {
+                if (isScanMode) {
+                    CleanerConfig.saveScannedAccounts(this@FollowerCleanerService, scannedList)
+                    if (scannedList.isNotEmpty()) {
+                        recordHistory("SCAN ${scannedList.size} akun")
+                    }
+                }
+                if (!isChecklistExec && settings.rememberSkipped) {
+                    CleanerConfig.saveRememberedSkippedKeys(this@FollowerCleanerService, rememberedSkipped)
+                }
+                if (isChecklistExec) {
+                    CleanerConfig.setPendingChecklistExec(this@FollowerCleanerService, false)
+                    if (scannedAll.none { it.selected }) {
+                        CleanerConfig.clearScannedAccounts(this@FollowerCleanerService)
+                    }
+                }
                 isPaused = false
                 overlay?.updateRunning(false)
             }
