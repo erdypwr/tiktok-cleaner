@@ -37,4 +37,13 @@ class CleanerSettingsTest {
         assertEquals(listOf("following", "requested"), settings.customMoreKeywords())
         assertEquals(listOf("batal mengikuti", "unfollow"), settings.customRemoveKeywords())
     }
+
+    @Test
+    fun `default settings use 125 session limit and 5 minute cooldown`() {
+        val defaults = CleanerSettings()
+        assertEquals(125, defaults.sessionLimit)
+        assertEquals(5, defaults.cooldownMinutes)
+        assertEquals(false, defaults.scanChecklistMode)
+        assertEquals(false, defaults.rememberSkipped)
+    }
 }

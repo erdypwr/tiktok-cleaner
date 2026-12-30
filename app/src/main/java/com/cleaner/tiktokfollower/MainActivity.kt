@@ -1,19 +1,18 @@
 package com.cleaner.tiktokfollower
 
-import android.app.DownloadManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ProgressBar
@@ -21,21 +20,19 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
@@ -47,11 +44,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etMinDelay: EditText
     private lateinit var etMaxDelay: EditText
     private lateinit var etWhitelist: EditText
-    private lateinit var cbDryRun: MaterialSwitch
+    private lateinit var cbScanChecklist: MaterialSwitch
     private lateinit var cbConfirmBeforeDelete: MaterialSwitch
     private lateinit var etSessionLimit: EditText
     private lateinit var etCooldownMinutes: EditText
     private lateinit var cbNonMutualOnly: MaterialSwitch
+    private lateinit var cbRememberSkipped: MaterialSwitch
+    private lateinit var tvStatSessionUnfollow: TextView
+    private lateinit var tvStatSessionSkipped: TextView
+    private lateinit var tvStatSessionFailed: TextView
+    private lateinit var tvStatTotalUnfollow: TextView
+    private lateinit var tvStatTotalSkipped: TextView
+    private lateinit var tvStatTotalFailed: TextView
+    private lateinit var btnResetStats: MaterialButton
     private lateinit var etUsernameFilter: EditText
     private lateinit var etCustomMoreKeywords: EditText
     private lateinit var etCustomRemoveKeywords: EditText
@@ -80,7 +85,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSpeedSlow: MaterialButton
     private lateinit var btnSpeedNormal: MaterialButton
     private lateinit var btnSpeedFast: MaterialButton
-    private lateinit var tvSimulasiBadge: TextView
+    private lateinit var cardScanChecklist: MaterialCardView
+    private lateinit var tvScanSummary: TextView
+    private lateinit var btnClearScan: MaterialButton
+    private lateinit var tvScanEmpty: TextView
+    private lateinit var layoutScanContent: View
+    private lateinit var etScanSearch: EditText
+    private lateinit var btnScanSelectAll: MaterialButton
+    private lateinit var btnScanUnselectAll: MaterialButton
+    private lateinit var btnScanToWhitelist: MaterialButton
+    private lateinit var rvScanChecklist: RecyclerView
+    private lateinit var btnExecuteChecklist: MaterialButton
     private lateinit var btnFilterAll: MaterialButton
     private lateinit var btnFilterUnfollow: MaterialButton
     private lateinit var btnFilterSkip: MaterialButton
@@ -88,9 +103,10 @@ class MainActivity : AppCompatActivity() {
 
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var latestUpdateInfo: AppUpdateInfo? = null
-    private var downloadJob: Job? = null
-    private var activeDownloadId: Long = -1L
     private var activeHistoryFilter: String = "ALL"
+    private val scannedAccounts = mutableListOf<ScannedAccount>()
+    private var scanSearchQuery: String = ""
+    private lateinit var scanAdapter: ScanChecklistAdapter
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -104,11 +120,19 @@ class MainActivity : AppCompatActivity() {
         etMinDelay = findViewById(R.id.etMinDelay)
         etMaxDelay = findViewById(R.id.etMaxDelay)
         etWhitelist = findViewById(R.id.etWhitelist)
-        cbDryRun = findViewById(R.id.cbDryRun)
+        cbScanChecklist = findViewById(R.id.cbScanChecklist)
         cbConfirmBeforeDelete = findViewById(R.id.cbConfirmBeforeDelete)
         etSessionLimit = findViewById(R.id.etSessionLimit)
         etCooldownMinutes = findViewById(R.id.etCooldownMinutes)
         cbNonMutualOnly = findViewById(R.id.cbNonMutualOnly)
+        cbRememberSkipped = findViewById(R.id.cbRememberSkipped)
+        tvStatSessionUnfollow = findViewById(R.id.tvStatSessionUnfollow)
+        tvStatSessionSkipped = findViewById(R.id.tvStatSessionSkipped)
+        tvStatSessionFailed = findViewById(R.id.tvStatSessionFailed)
+        tvStatTotalUnfollow = findViewById(R.id.tvStatTotalUnfollow)
+        tvStatTotalSkipped = findViewById(R.id.tvStatTotalSkipped)
+        tvStatTotalFailed = findViewById(R.id.tvStatTotalFailed)
+        btnResetStats = findViewById(R.id.btnResetStats)
         etUsernameFilter = findViewById(R.id.etUsernameFilter)
         etCustomMoreKeywords = findViewById(R.id.etCustomMoreKeywords)
         etCustomRemoveKeywords = findViewById(R.id.etCustomRemoveKeywords)
@@ -137,7 +161,17 @@ class MainActivity : AppCompatActivity() {
         btnSpeedSlow = findViewById(R.id.btnSpeedSlow)
         btnSpeedNormal = findViewById(R.id.btnSpeedNormal)
         btnSpeedFast = findViewById(R.id.btnSpeedFast)
-        tvSimulasiBadge = findViewById(R.id.tvSimulasiBadge)
+        cardScanChecklist = findViewById(R.id.cardScanChecklist)
+        tvScanSummary = findViewById(R.id.tvScanSummary)
+        btnClearScan = findViewById(R.id.btnClearScan)
+        tvScanEmpty = findViewById(R.id.tvScanEmpty)
+        layoutScanContent = findViewById(R.id.layoutScanContent)
+        etScanSearch = findViewById(R.id.etScanSearch)
+        btnScanSelectAll = findViewById(R.id.btnScanSelectAll)
+        btnScanUnselectAll = findViewById(R.id.btnScanUnselectAll)
+        btnScanToWhitelist = findViewById(R.id.btnScanToWhitelist)
+        rvScanChecklist = findViewById(R.id.rvScanChecklist)
+        btnExecuteChecklist = findViewById(R.id.btnExecuteChecklist)
         btnFilterAll = findViewById(R.id.btnFilterAll)
         btnFilterUnfollow = findViewById(R.id.btnFilterUnfollow)
         btnFilterSkip = findViewById(R.id.btnFilterSkip)
@@ -161,7 +195,63 @@ class MainActivity : AppCompatActivity() {
             val cur = etTargetCount.text.toString().trim().toIntOrNull() ?: 0
             etTargetCount.setText((cur + 10).toString())
         }
-        cbDryRun.setOnCheckedChangeListener { _, _ -> updateEstimateAndWarnings() }
+        scanAdapter = ScanChecklistAdapter { key, checked ->
+            val idx = scannedAccounts.indexOfFirst { it.key == key }
+            if (idx >= 0) {
+                scannedAccounts[idx] = scannedAccounts[idx].copy(selected = checked)
+                CleanerConfig.saveScannedAccounts(this, scannedAccounts)
+                updateScanSummaryUI()
+            }
+        }
+        rvScanChecklist.layoutManager = LinearLayoutManager(this)
+        rvScanChecklist.adapter = scanAdapter
+
+        cbScanChecklist.setOnCheckedChangeListener { _, _ ->
+            saveSettingsFromUI()
+            refreshScanChecklist()
+        }
+
+        cbRememberSkipped.setOnCheckedChangeListener { _, isChecked ->
+            if (!isChecked) {
+                CleanerConfig.clearRememberedSkippedKeys(this)
+            }
+            saveSettingsFromUI()
+        }
+
+        btnResetStats.setOnClickListener {
+            CleanerConfig.resetAllStats(this)
+            refreshStatsUI()
+            Toast.makeText(this, "Statistik direset", Toast.LENGTH_SHORT).show()
+        }
+
+        etScanSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                scanSearchQuery = s?.toString()?.trim()?.lowercase() ?: ""
+                renderScanList()
+            }
+        })
+
+        btnScanSelectAll.setOnClickListener { setAllScanSelection(true) }
+        btnScanUnselectAll.setOnClickListener { setAllScanSelection(false) }
+        btnScanToWhitelist.setOnClickListener { moveUncheckedToWhitelist() }
+        btnClearScan.setOnClickListener {
+            CleanerConfig.clearScannedAccounts(this)
+            scannedAccounts.clear()
+            refreshScanChecklist()
+            Toast.makeText(this, "Hasil scan dihapus", Toast.LENGTH_SHORT).show()
+        }
+        btnExecuteChecklist.setOnClickListener {
+            val selectedCount = scannedAccounts.count { it.selected }
+            if (selectedCount <= 0) {
+                Toast.makeText(this, "Centang minimal 1 akun terlebih dahulu", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            CleanerConfig.saveScannedAccounts(this, scannedAccounts)
+            CleanerConfig.setPendingChecklistExec(this, true)
+            launchTikTokWithOverlay()
+        }
 
         btnFilterAll.setOnClickListener { setHistoryFilter("ALL") }
         btnFilterUnfollow.setOnClickListener { setHistoryFilter("UNFOLLOW") }
@@ -199,32 +289,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btnSaveAndOpenTikTok).setOnClickListener {
-            saveSettingsFromUI()
-            if (!Settings.canDrawOverlays(this)) {
-                Toast.makeText(this, "Aktifkan izin Panel Mengambang terlebih dahulu", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            val service = FollowerCleanerService.instance
-            if (service == null) {
-                val msg = if (isAccessibilityEnabledInSettings()) {
-                    "Aksesibilitas aktif di sistem tapi belum tersambung. Matikan lalu nyalakan lagi di menu Aksesibilitas"
-                } else {
-                    "Aktifkan layanan Aksesibilitas terlebih dahulu"
-                }
-                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-                return@setOnClickListener
-            }
-
-            if (service.isRunning()) {
-                Toast.makeText(
-                    this,
-                    "Proses masih berjalan — hentikan dulu untuk menerapkan pengaturan baru",
-                    Toast.LENGTH_SHORT
-                ).show()
-            } else {
-                service.showFloatingPanel()
-            }
-            openTikTokApp()
+            CleanerConfig.setPendingChecklistExec(this, false)
+            launchTikTokWithOverlay()
         }
 
         findViewById<Button>(R.id.btnHideOverlay).setOnClickListener {
@@ -288,9 +354,6 @@ class MainActivity : AppCompatActivity() {
         btnBannerDismiss.setOnClickListener {
             cardUpdateBanner.visibility = View.GONE
         }
-        btnCancelDownload.setOnClickListener {
-            cancelActiveDownload()
-        }
         btnCheckUpdate.setOnClickListener {
             runUpdateCheck(force = true)
         }
@@ -300,7 +363,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        downloadJob?.cancel()
         uiScope.cancel()
     }
 
@@ -308,6 +370,8 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         refreshPermissionStatus()
         refreshHistoryLog()
+        refreshScanChecklist()
+        refreshStatsUI()
     }
 
     override fun onPause() {
@@ -321,11 +385,12 @@ class MainActivity : AppCompatActivity() {
         etMinDelay.setText(s.minDelaySec.toString())
         etMaxDelay.setText(s.maxDelaySec.toString())
         etWhitelist.setText(s.whitelistRaw)
-        cbDryRun.isChecked = s.dryRun
+        cbScanChecklist.isChecked = s.scanChecklistMode
         cbConfirmBeforeDelete.isChecked = s.confirmBeforeDelete
         etSessionLimit.setText(s.sessionLimit.toString())
         etCooldownMinutes.setText(s.cooldownMinutes.toString())
         cbNonMutualOnly.isChecked = s.nonMutualOnly
+        cbRememberSkipped.isChecked = s.rememberSkipped
         etUsernameFilter.setText(s.usernameFilterRaw)
         etCustomMoreKeywords.setText(s.customMoreKeywordsRaw)
         etCustomRemoveKeywords.setText(s.customRemoveKeywordsRaw)
@@ -337,14 +402,16 @@ class MainActivity : AppCompatActivity() {
         }
         updateOrderButtonStyles(rgOrderMode.checkedButtonId)
         updateEstimateAndWarnings()
+        refreshScanChecklist()
+        refreshStatsUI()
     }
 
     private fun saveSettingsFromUI() {
         val target = etTargetCount.text.toString().trim().toIntOrNull() ?: 30
         val minD = etMinDelay.text.toString().trim().toIntOrNull() ?: 4
         val maxD = etMaxDelay.text.toString().trim().toIntOrNull() ?: 8
-        val sessionLimit = etSessionLimit.text.toString().trim().toIntOrNull() ?: 100
-        val cooldownMinutes = etCooldownMinutes.text.toString().trim().toIntOrNull() ?: 15
+        val sessionLimit = etSessionLimit.text.toString().trim().toIntOrNull() ?: 125
+        val cooldownMinutes = etCooldownMinutes.text.toString().trim().toIntOrNull() ?: 5
         val order = when (rgOrderMode.checkedButtonId) {
             R.id.rbRandom -> CleanerSettings.ORDER_RANDOM
             R.id.rbBottom -> CleanerSettings.ORDER_BOTTOM
@@ -358,7 +425,8 @@ class MainActivity : AppCompatActivity() {
                 maxDelaySec = maxD,
                 orderMode = order,
                 whitelistRaw = etWhitelist.text.toString(),
-                dryRun = cbDryRun.isChecked,
+                scanChecklistMode = cbScanChecklist.isChecked,
+                rememberSkipped = cbRememberSkipped.isChecked,
                 confirmBeforeDelete = cbConfirmBeforeDelete.isChecked,
                 sessionLimit = sessionLimit,
                 cooldownMinutes = cooldownMinutes,
@@ -380,12 +448,6 @@ class MainActivity : AppCompatActivity() {
         val target = etTargetCount.text.toString().trim().toIntOrNull() ?: 0
         val minD = (etMinDelay.text.toString().trim().toIntOrNull() ?: 4).coerceAtLeast(1)
         val maxD = (etMaxDelay.text.toString().trim().toIntOrNull() ?: 8).coerceAtLeast(minD)
-
-        val isDryRun = cbDryRun.isChecked
-        tvSimulasiBadge.text = if (isDryRun) "SIMULASI ON" else "MODE NYATA"
-        tvSimulasiBadge.setTextColor(
-            ContextCompat.getColor(this, if (isDryRun) R.color.accent_cyan else R.color.accent_pink)
-        )
 
         tvDelayWarning.visibility = if (minD < 4) View.VISIBLE else View.GONE
 
@@ -462,7 +524,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val filtered = when (activeHistoryFilter) {
-            "UNFOLLOW" -> log.lines().filter { it.contains("UNFOLLOW") || it.contains("SIMULASI") }
+            "UNFOLLOW" -> log.lines().filter { it.contains("UNFOLLOW") || it.contains("SCAN") }
             "LEWATI" -> log.lines().filter { it.contains("LEWATI") }
             "GAGAL" -> log.lines().filter { it.contains("GAGAL") || it.contains("STOP") }
             else -> log.lines()
@@ -582,8 +644,8 @@ class MainActivity : AppCompatActivity() {
         val builder = MaterialAlertDialogBuilder(this)
             .setTitle("Pembaruan v${info.versionName}")
             .setMessage(info.changelog)
-            .setPositiveButton("Unduh Pembaruan") { _, _ ->
-                startInAppDownload(info)
+            .setPositiveButton("Unduh di Browser") { _, _ ->
+                openDownloadUrl(info.apkUrl)
             }
             .setNegativeButton("Nanti", null)
         if (!info.isMandatory) {
@@ -596,147 +658,128 @@ class MainActivity : AppCompatActivity() {
         builder.show()
     }
 
-    private fun startInAppDownload(info: AppUpdateInfo) {
-        if (downloadJob?.isActive == true) return
-        val dm = getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
-        if (dm == null) {
-            openDownloadUrl(info.apkUrl)
-            return
-        }
-
-        val destDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-        if (destDir == null) {
-            openDownloadUrl(info.apkUrl)
-            return
-        }
-        val targetFile = File(destDir, "TikTokCleaner-v${info.versionName}.apk")
-        if (targetFile.exists()) targetFile.delete()
-
-        val request = DownloadManager.Request(Uri.parse(info.apkUrl))
-            .setTitle("Tiktok Cleaner v${info.versionName}")
-            .setDescription("Mengunduh pembaruan aplikasi...")
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
-            .setDestinationUri(Uri.fromFile(targetFile))
-            .setAllowedOverMetered(true)
-            .setAllowedOverRoaming(true)
-
-        activeDownloadId = try {
-            dm.enqueue(request)
-        } catch (_: Exception) {
-            openDownloadUrl(info.apkUrl)
-            return
-        }
-
-        cardUpdateBanner.visibility = View.VISIBLE
-        layoutUpdatePrompt.visibility = View.GONE
-        layoutUpdateProgress.visibility = View.VISIBLE
-        tvDownloadStatus.text = "Mengunduh v${info.versionName}..."
-        tvDownloadPercent.text = "0%"
-        pbUpdateProgress.progress = 0
-        tvDownloadBytes.text = "Menghubungkan..."
-
-        downloadJob = uiScope.launch {
-            try {
-                val query = DownloadManager.Query().setFilterById(activeDownloadId)
-                while (isActive) {
-                    val cursor = dm.query(query)
-                    var status = -1
-                    var downloaded = 0L
-                    var total = 0L
-                    cursor?.use { c ->
-                        if (c.moveToFirst()) {
-                            status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                            downloaded = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
-                            total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-                        }
-                    }
-
-                    if (total > 0L) {
-                        val pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
-                        pbUpdateProgress.progress = pct
-                        tvDownloadPercent.text = "$pct%"
-                        tvDownloadBytes.text = "${"%.1f".format(downloaded / 1048576.0)} MB / ${"%.1f".format(total / 1048576.0)} MB"
-                    }
-
-                    if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                        pbUpdateProgress.progress = 100
-                        tvDownloadPercent.text = "100%"
-                        resetDownloadBannerState()
-                        installApkFile(targetFile, info.apkUrl)
-                        break
-                    } else if (status == DownloadManager.STATUS_FAILED || status == -1) {
-                        resetDownloadBannerState()
-                        Toast.makeText(
-                            this@MainActivity,
-                            "Unduhan in-app gagal, membuka di browser...",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        openDownloadUrl(info.apkUrl)
-                        break
-                    }
-                    delay(400)
-                }
-            } finally {
-                activeDownloadId = -1L
-            }
-        }
-    }
-
-    private fun cancelActiveDownload() {
-        val dm = getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
-        if (activeDownloadId != -1L) {
-            dm?.remove(activeDownloadId)
-            activeDownloadId = -1L
-        }
-        downloadJob?.cancel()
-        downloadJob = null
-        resetDownloadBannerState()
-        Toast.makeText(this, "Unduhan dibatalkan", Toast.LENGTH_SHORT).show()
-    }
-
-    private fun resetDownloadBannerState() {
-        layoutUpdateProgress.visibility = View.GONE
-        layoutUpdatePrompt.visibility = View.VISIBLE
-        cardUpdateBanner.visibility = View.GONE
-    }
-
-    private fun installApkFile(apkFile: File, fallbackUrl: String) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
-            Toast.makeText(
-                this,
-                "Izinkan 'Pasang aplikasi tidak dikenal' lalu ulangi",
-                Toast.LENGTH_LONG
-            ).show()
-            try {
-                startActivity(
-                    Intent(
-                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:$packageName")
-                    )
-                )
-            } catch (_: Exception) {
-                openDownloadUrl(fallbackUrl)
-            }
-            return
-        }
-        try {
-            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apkFile)
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(intent)
-        } catch (_: Exception) {
-            openDownloadUrl(fallbackUrl)
-        }
-    }
-
     private fun openDownloadUrl(url: String) {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: Exception) {
             Toast.makeText(this, "Tidak dapat membuka browser untuk mengunduh", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun launchTikTokWithOverlay() {
+        saveSettingsFromUI()
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "Aktifkan izin Panel Mengambang terlebih dahulu", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val service = FollowerCleanerService.instance
+        if (service == null) {
+            val msg = if (isAccessibilityEnabledInSettings()) {
+                "Aksesibilitas aktif di sistem tapi belum tersambung. Matikan lalu nyalakan lagi di menu Aksesibilitas"
+            } else {
+                "Aktifkan layanan Aksesibilitas terlebih dahulu"
+            }
+            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+            return
+        }
+
+        if (service.isRunning()) {
+            Toast.makeText(
+                this,
+                "Proses masih berjalan — hentikan dulu untuk menerapkan pengaturan baru",
+                Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            service.showFloatingPanel()
+        }
+        openTikTokApp()
+    }
+
+    private fun refreshStatsUI() {
+        val stats = CleanerConfig.loadStats(this)
+        tvStatSessionUnfollow.text = stats.sessionUnfollow.toString()
+        tvStatSessionSkipped.text = stats.sessionSkipped.toString()
+        tvStatSessionFailed.text = stats.sessionFailed.toString()
+        tvStatTotalUnfollow.text = "Total: ${stats.totalUnfollow}"
+        tvStatTotalSkipped.text = "Total: ${stats.totalSkipped}"
+        tvStatTotalFailed.text = "Total: ${stats.totalFailed}"
+    }
+
+    private fun refreshScanChecklist() {
+        scannedAccounts.clear()
+        scannedAccounts.addAll(CleanerConfig.loadScannedAccounts(this))
+        val shouldShow = cbScanChecklist.isChecked || scannedAccounts.isNotEmpty()
+        cardScanChecklist.visibility = if (shouldShow) View.VISIBLE else View.GONE
+        if (!shouldShow) return
+
+        val hasItems = scannedAccounts.isNotEmpty()
+        tvScanEmpty.visibility = if (hasItems) View.GONE else View.VISIBLE
+        layoutScanContent.visibility = if (hasItems) View.VISIBLE else View.GONE
+        btnClearScan.visibility = if (hasItems) View.VISIBLE else View.GONE
+        updateScanSummaryUI()
+        renderScanList()
+    }
+
+    private fun renderScanList() {
+        val visible = if (scanSearchQuery.isEmpty()) {
+            scannedAccounts.toList()
+        } else {
+            scannedAccounts.filter {
+                it.displayLabel.lowercase().contains(scanSearchQuery) ||
+                    (it.matchKey?.contains(scanSearchQuery) == true)
+            }
+        }
+        scanAdapter.submitList(visible)
+    }
+
+    private fun updateScanSummaryUI() {
+        val total = scannedAccounts.size
+        val selected = scannedAccounts.count { it.selected }
+        tvScanSummary.text = "$selected/$total dipilih"
+        btnExecuteChecklist.text = "Eksekusi Terpilih ($selected)"
+        btnExecuteChecklist.isEnabled = selected > 0
+    }
+
+    private fun setAllScanSelection(selected: Boolean) {
+        val query = scanSearchQuery
+        for (i in scannedAccounts.indices) {
+            val item = scannedAccounts[i]
+            val matches = query.isEmpty() ||
+                item.displayLabel.lowercase().contains(query) ||
+                (item.matchKey?.contains(query) == true)
+            if (matches) {
+                scannedAccounts[i] = item.copy(selected = selected)
+            }
+        }
+        CleanerConfig.saveScannedAccounts(this, scannedAccounts)
+        updateScanSummaryUI()
+        renderScanList()
+    }
+
+    private fun moveUncheckedToWhitelist() {
+        val unchecked = scannedAccounts.filter { !it.selected }
+        if (unchecked.isEmpty()) {
+            Toast.makeText(this, "Tidak ada akun yang tidak dicentang", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val existingSet = CleanerConfig.load(this).whitelistSet()
+        val toAdd = unchecked.map { it.displayLabel.trim() }
+            .filter { it.isNotEmpty() && it.removePrefix("@").lowercase() !in existingSet }
+            .distinct()
+        if (toAdd.isNotEmpty()) {
+            val currentRaw = etWhitelist.text.toString().trim()
+            val merged = if (currentRaw.isEmpty()) {
+                toAdd.joinToString(", ")
+            } else {
+                "$currentRaw, ${toAdd.joinToString(", ")}"
+            }
+            etWhitelist.setText(merged)
+            saveSettingsFromUI()
+        }
+        scannedAccounts.removeAll { !it.selected }
+        CleanerConfig.saveScannedAccounts(this, scannedAccounts)
+        refreshScanChecklist()
+        Toast.makeText(this, "${unchecked.size} akun dipindahkan ke Whitelist", Toast.LENGTH_SHORT).show()
     }
 
     private fun openTikTokApp() {
@@ -749,5 +792,46 @@ class MainActivity : AppCompatActivity() {
             }
         }
         Toast.makeText(this, "Aplikasi TikTok tidak ditemukan di HP ini", Toast.LENGTH_LONG).show()
+    }
+
+    private class ScanChecklistAdapter(
+        private val onToggle: (String, Boolean) -> Unit,
+    ) : RecyclerView.Adapter<ScanChecklistAdapter.VH>() {
+
+        private val items = mutableListOf<ScannedAccount>()
+
+        fun submitList(newItems: List<ScannedAccount>) {
+            items.clear()
+            items.addAll(newItems)
+            notifyDataSetChanged()
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+            val view = LayoutInflater.from(parent.context)
+                .inflate(R.layout.item_scan_account, parent, false)
+            return VH(view)
+        }
+
+        override fun onBindViewHolder(holder: VH, position: Int) {
+            val item = items[position]
+            holder.cb.setOnCheckedChangeListener(null)
+            holder.cb.isChecked = item.selected
+            holder.tvName.text = item.displayLabel
+            holder.tvMutual.visibility = if (item.isMutual) View.VISIBLE else View.GONE
+            holder.cb.setOnCheckedChangeListener { _, isChecked ->
+                onToggle(item.key, isChecked)
+            }
+            holder.itemView.setOnClickListener {
+                holder.cb.isChecked = !holder.cb.isChecked
+            }
+        }
+
+        override fun getItemCount(): Int = items.size
+
+        class VH(view: View) : RecyclerView.ViewHolder(view) {
+            val cb: MaterialCheckBox = view.findViewById(R.id.cbScanItem)
+            val tvName: TextView = view.findViewById(R.id.tvScanItemName)
+            val tvMutual: TextView = view.findViewById(R.id.tvScanItemMutual)
+        }
     }
 }

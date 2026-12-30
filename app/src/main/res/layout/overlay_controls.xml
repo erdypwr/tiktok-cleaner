@@ -92,10 +92,20 @@
         </LinearLayout>
 
         <TextView
-            android:id="@+id/tvOverlayLog"
+            android:id="@+id/tvOverlayStats"
             android:layout_width="240dp"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
+            android:fontFeatureSettings="tnum"
+            android:text="Unfollow 0 · Lewati 0 · Gagal 0"
+            android:textColor="#B4B4C0"
+            android:textSize="10sp" />
+
+        <TextView
+            android:id="@+id/tvOverlayLog"
+            android:layout_width="240dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
             android:ellipsize="end"
             android:maxLines="2"
             android:text="Buka daftar Mengikuti, lalu tekan Mulai"

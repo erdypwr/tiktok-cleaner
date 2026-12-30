@@ -12,8 +12,8 @@ android {
         applicationId = "com.cleaner.tiktokfollower"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 7
+        versionName = "1.2.5"
     }
 
     signingConfigs {
@@ -34,8 +34,10 @@ android {
     buildTypes {
         release {
             val relSigning = signingConfigs.getByName("release")
-            if (relSigning.storeFile != null) {
-                signingConfig = relSigning
+            signingConfig = if (relSigning.storeFile != null) {
+                relSigning
+            } else {
+                signingConfigs.getByName("debug")
             }
             isMinifyEnabled = true
             isShrinkResources = true

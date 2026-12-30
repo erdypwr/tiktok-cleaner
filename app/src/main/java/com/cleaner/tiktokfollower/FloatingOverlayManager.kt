@@ -32,6 +32,7 @@ class FloatingOverlayManager(
     private var layoutMini: View? = null
     private var tvCounter: TextView? = null
     private var tvMiniCounter: TextView? = null
+    private var tvStats: TextView? = null
     private var tvLog: TextView? = null
     private var btnStart: Button? = null
     private var btnPause: Button? = null
@@ -59,6 +60,7 @@ class FloatingOverlayManager(
             layoutMini = view.findViewById(R.id.layoutOverlayMini)
             tvCounter = view.findViewById(R.id.tvOverlayCounter)
             tvMiniCounter = view.findViewById(R.id.tvMiniCounter)
+            tvStats = view.findViewById(R.id.tvOverlayStats)
             tvLog = view.findViewById(R.id.tvOverlayLog)
             btnStart = view.findViewById(R.id.btnOverlayStart)
             btnPause = view.findViewById(R.id.btnOverlayPause)
@@ -135,6 +137,7 @@ class FloatingOverlayManager(
             windowManager.addView(view, params)
             overlayView = view
             updateCounter(0, initialTarget)
+            updateStats(CleanerConfig.loadStats(context))
         }
     }
 
@@ -151,6 +154,7 @@ class FloatingOverlayManager(
             layoutMini = null
             tvCounter = null
             tvMiniCounter = null
+            tvStats = null
             tvLog = null
             btnStart = null
             btnPause = null
@@ -228,6 +232,12 @@ class FloatingOverlayManager(
     fun updateLog(message: String) {
         mainHandler.post {
             tvLog?.text = message
+        }
+    }
+
+    fun updateStats(stats: CleanerStats) {
+        mainHandler.post {
+            tvStats?.text = "Unfollow ${stats.sessionUnfollow} · Lewati ${stats.sessionSkipped} · Gagal ${stats.sessionFailed}"
         }
     }
 }
